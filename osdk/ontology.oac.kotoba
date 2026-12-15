@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-3250
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.medicaldentalinstrumentplantoperations.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-3250")
+  (:iri-base "https://itonami.cloud/ns/medical-dental-instrument-plant-operations#")
+
+  (class :medical-dental-instrument-plant-operations/ProductionBatch
+    (:extends [:kotoba/Resource])
+    (:implements [:medical-dental-instrument-plant-operations/DomainGovernedArtifact])
+    (:primary-key :medical-dental-instrument-plant-operations/entityId)
+    (:required [:medical-dental-instrument-plant-operations/entityId :medical-dental-instrument-plant-operations/deviceClass :medical-dental-instrument-plant-operations/sterilityAssuranceLevel :medical-dental-instrument-plant-operations/quantity :medical-dental-instrument-plant-operations/nonconformanceRate :medical-dental-instrument-plant-operations/batchTimestamp])
+    (:invariant "A ProductionBatch must have a nonconformanceRate between 0.0 and 1.0 and a sterilityAssuranceLevel matching its deviceClass regulatory profi")
+    (:meaning "Autonomous governor that validates production batch entries against device-class and sterility-assurance invariants before committing to the"))
+
+  (class :medical-dental-instrument-plant-operations/EquipmentMaintenanceRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:medical-dental-instrument-plant-operations/DomainGovernedArtifact])
+    (:primary-key :medical-dental-instrument-plant-operations/entityId)
+    (:required [:medical-dental-instrument-plant-operations/entityId :medical-dental-instrument-plant-operations/equipmentType :medical-dental-instrument-plant-operations/maintenanceCategory :medical-dental-instrument-plant-operations/scheduledDate :medical-dental-instrument-plant-operations/completedDate :medical-dental-instrument-plant-operations/isOverdue])
+    (:invariant "A SafetyConcernFlag linked to a ProductionBatch with isPassed=false on any SterilityValidationTest must be escalated to critical severity.")
+    (:meaning "Governor rule that escalates safety concerns to critical severity when linked to an active production batch with unresolved sterility tests."))
+
+  (class :medical-dental-instrument-plant-operations/SafetyConcernFlag
+    (:extends [:kotoba/Resource])
+    (:implements [:medical-dental-instrument-plant-operations/DomainGovernedArtifact])
+    (:primary-key :medical-dental-instrument-plant-operations/entityId)
+    (:required [:medical-dental-instrument-plant-operations/entityId :medical-dental-instrument-plant-operations/concernType :medical-dental-instrument-plant-operations/severityLevel :medical-dental-instrument-plant-operations/isResolved :medical-dental-instrument-plant-operations/flaggedTimestamp :medical-dental-instrument-plant-operations/resolvedTimestamp])
+    (:invariant "No new ProductionBatch may be created if any EquipmentMaintenanceRecord with isOverdue=true exists for equipment supporting the batch's devi")
+    (:meaning "Invariant guard preventing new production batches from being logged when required equipment maintenance is overdue."))
+
+  (class :medical-dental-instrument-plant-operations/ShipmentOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:medical-dental-instrument-plant-operations/DomainGovernedArtifact])
+    (:primary-key :medical-dental-instrument-plant-operations/entityId)
+    (:required [:medical-dental-instrument-plant-operations/entityId :medical-dental-instrument-plant-operations/destinationRegion :medical-dental-instrument-plant-operations/carrierName :medical-dental-instrument-plant-operations/estimatedDeliveryDate :medical-dental-instrument-plant-operations/isDispatched :medical-dental-instrument-plant-operations/orderTimestamp])
+    (:invariant "An AuditLedgerEntry with isImmutable=true must never have its properties modified after creation.")
+    (:meaning "Enforces append-only semantics on the audit ledger, rejecting any modification to sealed entries."))
+
+  (class :medical-dental-instrument-plant-operations/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:medical-dental-instrument-plant-operations/DomainGovernedArtifact])
+    (:primary-key :medical-dental-instrument-plant-operations/entityId)
+    (:required [:medical-dental-instrument-plant-operations/entityId :medical-dental-instrument-plant-operations/actionType :medical-dental-instrument-plant-operations/actorIdentity :medical-dental-instrument-plant-operations/entryTimestamp :medical-dental-instrument-plant-operations/isImmutable])
+    (:invariant "A ShipmentOrder cannot be marked isDispatched=true unless every linked ProductionBatch has at least one SterilityValidationTest with isPasse")
+    (:meaning "Governor gate that blocks shipment dispatch until all linked production batches have passed sterility validation."))
+
+  (class :medical-dental-instrument-plant-operations/SterilityValidationTest
+    (:extends [:kotoba/Resource])
+    (:implements [:medical-dental-instrument-plant-operations/DomainGovernedArtifact])
+    (:primary-key :medical-dental-instrument-plant-operations/entityId)
+    (:required [:medical-dental-instrument-plant-operations/entityId :medical-dental-instrument-plant-operations/testMethod :medical-dental-instrument-plant-operations/passRate :medical-dental-instrument-plant-operations/testTimestamp :medical-dental-instrument-plant-operations/isPassed])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A quality test record validating sterility assurance for a production batch through autoclave or EtO processing."))
+
+  (relation :medical-dental-instrument-plant-operations/batchContainsSterilityTest
+    (:from :medical-dental-instrument-plant-operations/ProductionBatch)
+    (:to :medical-dental-instrument-plant-operations/SterilityValidationTest)
+    (:foreign-key :medical-dental-instrument-plant-operations/entityId))
+
+  (relation :medical-dental-instrument-plant-operations/batchTriggersSafetyConcern
+    (:from :medical-dental-instrument-plant-operations/ProductionBatch)
+    (:to :medical-dental-instrument-plant-operations/SafetyConcernFlag)
+    (:foreign-key :medical-dental-instrument-plant-operations/entityId))
+
+  (relation :medical-dental-instrument-plant-operations/equipmentMaintenanceSupportsBatch
+    (:from :medical-dental-instrument-plant-operations/EquipmentMaintenanceRecord)
+    (:to :medical-dental-instrument-plant-operations/ProductionBatch)
+    (:foreign-key :medical-dental-instrument-plant-operations/entityId))
+
+  (relation :medical-dental-instrument-plant-operations/batchFulfillsShipment
+    (:from :medical-dental-instrument-plant-operations/ProductionBatch)
+    (:to :medical-dental-instrument-plant-operations/ShipmentOrder)
+    (:foreign-key :medical-dental-instrument-plant-operations/entityId))
+
+  (relation :medical-dental-instrument-plant-operations/auditEntryRecordsAction
+    (:from :medical-dental-instrument-plant-operations/AuditLedgerEntry)
+    (:to :medical-dental-instrument-plant-operations/ProductionBatch)
+    (:foreign-key :medical-dental-instrument-plant-operations/entityId))
+
+  (action :medical-dental-instrument-plant-operations/log-production-batch
+    (:target :medical-dental-instrument-plant-operations/ProductionBatch)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new production batch record with device class, sterility assurance level, quantity, and initial nonconformance rate."))
+
+  (action :medical-dental-instrument-plant-operations/schedule-equipment-maintenance
+    (:target :medical-dental-instrument-plant-operations/EquipmentMaintenanceRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create or update a maintenance schedule entry for machining, molding, or sterilization equipment."))
+
+  (action :medical-dental-instrument-plant-operations/flag-safety-concern
+    (:target :medical-dental-instrument-plant-operations/SafetyConcernFlag)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Raise a new safety concern flag with severity level and concern type for operator review."))
+
+  (action :medical-dental-instrument-plant-operations/dispatch-shipment-order
+    (:target :medical-dental-instrument-plant-operations/ShipmentOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Mark a shipment order as dispatched and record the carrier and estimated delivery date."))
+
+  (action :medical-dental-instrument-plant-operations/append-audit-ledger-entry
+    (:target :medical-dental-instrument-plant-operations/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Append an immutable entry to the audit ledger recording a governance action or state transition."))
+
+  (action :medical-dental-instrument-plant-operations/record-sterility-validation
+    (:target :medical-dental-instrument-plant-operations/SterilityValidationTest)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Log a sterility validation test result including method, pass rate, and overall determination."))
+
+)
